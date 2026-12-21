@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 let fields={},html=fs.readFileSync('index.html','utf8')
 for(let [,k] of html.matchAll(/id="(\w+)"/g)) fields[k]={value:'',innerHTML:'',showModal(){}}
 let document={querySelectorAll(){return []},getElementById(k){return fields[k]}}
-let context={document,location:{search:''},URLSearchParams,Response,DecompressionStream,fetch:async file=>new Response(fs.readFileSync(file)),console}
+let context={document,location:{search:''},URL,URLSearchParams,Response,DecompressionStream,fetch:async file=>new Response(fs.readFileSync(file)),console}
 vm.createContext(context)
 vm.runInContext(fs.readFileSync('app.js','utf8'),context)
 setImmediate(async()=>{
@@ -32,8 +32,29 @@ setImmediate(async()=>{
  assert.equal(fields.boards.innerHTML.match(/No matches/g).length,3)
  console.log('Verified all nine rankings, audit links, search and aggregate totals')
 })
-const inputs=[10,1,5000,500,1.2,400,.15,1024,4,128]
-const power=context.footprint(1000000,inputs)
-assert(Math.abs(power[1]-1/3)<1e-9 && Math.abs(power[2]-125/9)<1e-9 && Math.abs(power[3]-1/24)<1e-9 && Math.abs(power[4]-2/15)<1e-9 && power[5]===512)
-inputs[1]=0
-assert(context.footprint(1000000,inputs).every(x=>x===0))
+for(const topic of vm.runInContext('interests',context)){
+ const {body,url}=context.invitation(topic)
+ const u=new URL(url)
+ assert.equal(u.origin+u.pathname,'https://github.com/keugenek/keugenek.github.io/issues/new')
+ assert.equal(u.searchParams.get('body'),body)
+ assert(u.searchParams.get('title').endsWith(topic))
+}
+assert.throws(()=>context.invitation('private/repository'))
+for (const id of ['content','interest','preview','joinLink','joinBox','result','form','repo','feature','usage','spec','text','md','planJoin']) {
+ fields[id]={value:'',focus(){},scrollIntoView(){}}
+}
+fields.interest.value='Review a cleanup plan'
+context.joinCommunity()
+assert(fields.preview.textContent.includes('review a cleanup plan'))
+context.plan()
+fields.repo.value='private/example'
+fields.feature.value='SecretFeature'
+fields.usage.value='Internal notes'
+context.document.getElementById('form').onsubmit({preventDefault(){}})
+context.joinCommunity(true)
+fields.interest.value='Try Unrot It'
+fields.interest.onchange()
+assert(fields.text.value.includes('SecretFeature'))
+assert(fields.preview.textContent.includes('try Unrot It'))
+assert(!/private|SecretFeature|Internal/.test(decodeURIComponent(fields.joinLink.href)))
+console.log('Verified invitation drafts and planner privacy')

@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US'),esc=v=>
 function popup(html){$('content').innerHTML=html;if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0}
 function save(s,file,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type}));a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function plan(){
- popup('<h2>Plan a cleanup</h2><p>The proposed GitHub App would open reviewable PRs. This local planner drafts a checklist only. It never reads a repository or changes code.</p><form id="form"><label>Repository<input required id="repo" placeholder="owner/repo" pattern="[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"></label><label>File, symbol or feature<input required id="feature" placeholder="LegacyCheckout.calculateTax"></label><label>Evidence of usage, if known<input id="usage" placeholder="Call sites, logs, scheduled tasks"></label><label>Behaviour to preserve, if known<input id="spec" placeholder="Refund totals must include tax"></label><button class="btn">Generate review plan</button></form><div id="result"></div>')
+ popup('<h2>Plan a cleanup</h2><p>Create a review checklist in your browser. Your notes stay here.</p><form id="form"><label>Repository<input required id="repo" placeholder="owner/repo" pattern="[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"></label><label>File, symbol or feature<input required id="feature" placeholder="LegacyCheckout.calculateTax"></label><label>Evidence of usage, if known<input id="usage" placeholder="Call sites, logs, scheduled tasks"></label><label>Behaviour to preserve, if known<input id="spec" placeholder="Refund totals must include tax"></label><button class="btn">Generate review plan</button></form><div id="result"></div><div id="planJoin"><button onclick="joinCommunity(true)">Join the community →</button></div>')
  $('form').onsubmit=e=>{e.preventDefault();let val=k=>$(k).value.trim(),u=val('usage'),s=val('spec'),f=val('feature'),r=val('repo')
  let msg=['# Cleanup review • '+r+' / '+f,'','Usage: '+(u||'Unknown. Block removal until callers and owners are checked.'),'Expected behaviour: '+(s||'Unspecified. Ask the owner for examples before editing.'),'','- [ ] Trace imports, exports, reflection, feature flags, downstream clients and scheduled jobs.','- [ ] Confirm runtime coverage includes rare and seasonal paths. Silence alone is inconclusive.','- [ ] Specify inputs, outputs, failures, side effects and compatibility. Mark unknowns.','- [ ] Protect agreed behaviour with regression tests on the unchanged base.','- [ ] Remove only '+f+' in an isolated branch. Retain tests.','- [ ] Compare identical checks before and after. Document untested paths and rollback.','- [ ] Require maintainer approval before merging. Monitor for regressions.'].join('\n')
  $('result').innerHTML='<h3>'+(!s||!u?'Missing evidence · hold deletion':'Ready for human review')+'</h3><textarea aria-label="Review checklist" id="text"></textarea><button class="btn" id="md">Download Markdown ↓</button>';$('text').value=msg;$('md').onclick=()=>save($('text').value,'cleanup-review.md','text/markdown');$('result').scrollIntoView()}
@@ -14,10 +14,9 @@ function period(n){
  days=n;pages=[0,0,0]
  document.querySelectorAll('[data-days]').forEach(b=>{let on=+b.dataset.days===n;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})
  const d=current()
- impact(d.score)
  $('when').textContent=(n===1?data.end:d.start+' – '+data.end)+' UTC · '+n+(n===1?' day':' days')
  $('stats').innerHTML=[[d.score,'Retained LOC'],[d.changes,'Scoring changes'],[d.boards[2].length,'Scoring repos']].map(([x,l])=>'<div><b>'+fmt(x)+'</b><small>'+l+'</small></div>').join('')
- $('coverage').innerHTML='<b>Provisional · '+fmt(data.count)+' of '+fmt(data.attempted)+' repositories scanned.</b> '+fmt(d.removed-d.score)+' candidate LOC discounted for later additions. '+fmt(d.unassigned)+' LOC credited only to repositories where authorship was unclear. Review tests ↓ flags accompanying test-line reductions of at least 100 lines and 25% of the score. Git identities and bot labels are estimates. Select a row for commit evidence. <button onclick="rules()">How scoring works ↗</button> · <button onclick="coverage()">Coverage CSV ↓</button>'
+ $('coverage').innerHTML='<b>'+fmt(data.count)+' of '+fmt(data.attempted)+' repositories scanned.</b> Select a row to see commits. <button onclick="rules()">Scoring rules</button> · <button onclick="coverage()">Coverage CSV ↓</button>'
  $('goal').textContent=fmt((d.boards[1][0]?.[1]||0)+1)+' Retained LOC would lead this period.'
  render()
 }
@@ -52,7 +51,7 @@ async function detail(j,i){
  el.innerHTML='<p>'+fmt(sum(6))+' candidate lines · '+fmt(sum(6)-sum(7))+' discounted. '+fmt(rows.filter(x=>x[8]).length)+' changes also reduced tests and merit review.</p>'+rows.map(([a,r,p,d,h,b,v,s,t,m])=>'<p><a target="_blank" rel="noopener" href="https://github.com/'+encodeURI(r)+'/commit/'+h+'">'+esc(r)+' / '+h.slice(0,8)+' ↗</a><br>'+d+' · '+esc(a||'Unassigned')+' · '+esc(m)+'<br>'+fmt(v)+' → <b>'+fmt(s)+' LOC</b>'+(t?' · review −'+fmt(t)+' test lines':'')+'</p>').join('')
  }catch{el.textContent='Unable to read the compressed audit. Refresh in a current browser.'}
 }
-function rules(){popup('<h2>What stayed gone?</h2><p>We scan first-parent changes on public default branches. Every title qualifies. Squashes, merges and direct pushes enter once, using commit time in UTC. A month means 30 completed days.</p><p>Count the net drop in production source lines with meaningful tokens. Ignore common generated files, vendor paths, test suites, blank lines and comments. Match code across recognised files with exact and identifier-masked fingerprints. Later matching additions reduce credit, even if another developer brings the code back.</p><p>We use the smallest surviving estimate. Recent removals have had less time to return. A later scan can lower their scores. Rewrites, generated code and bulk feature deletions can still mislead. This measures volume, never safety or individual productivity.</p><p>Where known, we use the PR author. Otherwise we use GitHub noreply handles or a Git author name with a short disambiguator. Bot names are inferred. Unresolved merges count only for repositories. The same commit SHA counts once across mirrors. Ties sort alphabetically.</p><p>The sample begins with repositories found through dead-code PRs and expands via an unfiltered public merge search. Size, history and time limits leave gaps. Rankings cover this sample only.</p>')}
+function rules(){popup('<h2>What stayed gone?</h2><p>We scan first-parent changes on public default branches. Every title qualifies. Squashes, merges and direct pushes enter once, using commit time in UTC. A month means 30 completed days.</p><p>Count the net drop in production source lines with meaningful tokens. Ignore common generated files, vendor paths, test suites, blank lines and comments. Match code across recognised files with exact and identifier-masked fingerprints. Later matching additions reduce credit, even if another developer brings the code back.</p><p>We use the smallest surviving estimate. Recent removals have had less time to return. A later scan can lower their scores. Rewrites, generated code and bulk feature deletions can still mislead. This measures volume, never safety or individual productivity.</p><p>Where known, we use the PR author. Otherwise we use GitHub noreply handles or a Git author name with a short disambiguator. Bot names are inferred. Unresolved merges count only for repositories. The same commit SHA counts once across mirrors. Ties sort alphabetically.</p><p>The “Review tests” flag marks test reductions of at least 100 lines and 25% of the score. The sample begins with repositories found through dead-code PRs and expands via an unfiltered public merge search. Size, history and time limits leave gaps. Rankings cover this sample only.</p>')}
 function target(){
  if(!data)return
  popup('<h2>Race the leading bot</h2><p>Choose a bot to see the gap this period. A new bot starts at zero.</p><select id="bot"><option value="-1">New bot</option>'+current().boards[1].map(([a],i)=>'<option value="'+i+'">'+esc(a)+'</option>').join('')+'</select><p id="gap"></p><small>Retain behaviour, verify usage and preserve tests. There is no bonus for deleting a working feature.</small>')
@@ -65,22 +64,27 @@ async function share(b){let u=new URL(location.href);u.searchParams.set('days',d
 $('query').oninput=()=>{pages=[0,0,0];render()}
 document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>period(+b.dataset.days))
 fetch('league.json').then(r=>r.json()).then(x=>{data=x;let p=new URLSearchParams(location.search);$('query').value=p.get('q')||'';period([1,7,30].includes(+p.get('days'))?+p.get('days'):7)}).catch(()=>$('stats').textContent='Rankings unavailable. Please refresh.')
-function estimate(){let [t,r,n,c]=[0,1,2,3].map(i=>Math.max(0,+$('c'+i).value)),a=t*r*n;$('estimate').textContent=fmt(Math.round(a))+' repeated input tokens per day · '+fmt(Math.round(a*(1-Math.min(c,100)/100)))+' uncached. Estimated exposure before replacement context.'}
-for(let i=0;i<4;i++)$('c'+i).oninput=estimate
-estimate()
-const scenario=[['Tokens per LOC',10],['Equivalent reads / day',1],['Prefill tokens / s',5000],['Incremental IT watts',500],['Facility PUE',1.2],['Grid g CO₂e / kWh',400],['Water L / IT kWh',0.15],['Tokens saved / request',1024],['Concurrent requests',4],['KV KiB / token',128]]
-$('assume').innerHTML=scenario.map(([label,v],i)=>'<label>'+label+'<input type="number" min="'+([2,4].includes(i)?1:0)+'" step="any" value="'+v+'" id="a'+i+'"></label>').join('')
-function footprint(score,[t,r,s,w,p,g,l,h,b,k]){
- const tokens=score*t*r,it=tokens/Math.max(1,s)*w/3600000,e=it*Math.max(1,p)
- return [tokens,e,e*1000/24,it*l,e*g/1000,Math.min(tokens,h*Math.floor(b))*k/1024]
+
+const interests=['Review a cleanup plan','Find unused code','Check feature usage','Share a cleanup PR','Try Unrot It']
+function invitation(topic){
+ if(!interests.includes(topic))throw Error('Choose a listed topic')
+ const body='I’d like to join the Stop Slop Movement. My goal is to '+topic[0].toLowerCase()+topic.slice(1)+'.'
+ const url=new URL('https://github.com/keugenek/keugenek.github.io/issues/new')
+ url.searchParams.set('title','Join Stop Slop Movement — '+topic)
+ url.searchParams.set('body',body)
+ return {body,url:url.href}
 }
-function impact(score){
- const params=scenario.map(([l,v],i)=>Math.max(0,+($('a'+i)?.value??v)))
- const [tokens,...values]=footprint(score,params)
- const f=x=>x.toLocaleString('en-US',{maximumSignificantDigits:3})
- $('impactcopy').textContent='If the '+fmt(score)+' lines removed in this period avoided '+f(params[1])+' equivalent uncached reads a day, agents would process '+f(tokens)+' fewer input tokens daily. '+(tokens?'Here’s what that could mean under the settings below.':'No avoided input means zero savings in this model.')
- $('metrics').innerHTML=['Electricity / day','Average power','Cooling water / day','Grid CO₂e / day','Peak KV cache'].map((l,i)=>'<div><b>'+f(values[i])+' '+['kWh','W','L','kg','MiB'][i]+'</b>'+l+'</div>').join('')
+function joinCommunity(inPlanner=false){
+ const html='<section id="joinBox"><h3>Request an invitation</h3><label>What would you like to do?<select id="interest">'+interests.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></label><blockquote id="preview"></blockquote><small>GitHub will open a draft. Submit it to request an invite. Your GitHub username and issue will be public. Keep private details out of the issue.</small><a id="joinLink" class="btn" target="_blank" rel="noopener noreferrer">Open GitHub draft ↗</a></section>'
+ if(inPlanner)$('planJoin').innerHTML=html
+ else popup('<h2>Join the community</h2><p>Compare cleanup plans with other developers and help review their pull requests.</p>'+html)
+ const update=()=>{
+  const draft=invitation($('interest').value)
+  $('preview').textContent=draft.body
+  $('joinLink').href=draft.url
+ }
+ $('interest').onchange=update
+ update()
+ $('interest').focus()
+ $('joinBox').scrollIntoView({block:'nearest'})
 }
-$('assume').oninput=()=>{if(data)impact(current().score)}
-$('zero').onclick=()=>{$('a1').value=0;$('assume').oninput()}
-$('reset').onclick=()=>{scenario.forEach(([,v],i)=>$('a'+i).value=v);$('assume').oninput()}
